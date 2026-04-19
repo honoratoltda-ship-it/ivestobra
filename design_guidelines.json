@@ -1,0 +1,125 @@
+{
+  "theme": "light_and_dark",
+  "archetype": "1_organic_and_earthy_hybrid_with_swiss",
+  "brand": {
+    "name": "Gestão de Obra e Investimento",
+    "vibe": "Professional, structural, trustworthy, data-dense, authoritative"
+  },
+  "typography": {
+    "fonts": {
+      "headings": "Cabinet Grotesk",
+      "body": "IBM Plex Sans",
+      "mono": "JetBrains Mono"
+    },
+    "rules": {
+      "h1": "text-4xl sm:text-5xl lg:text-6xl tracking-tight font-bold",
+      "h2": "text-2xl sm:text-3xl lg:text-4xl tracking-tight font-semibold",
+      "h3": "text-xl sm:text-2xl tracking-tight font-medium",
+      "h4": "text-lg sm:text-xl font-medium",
+      "body": "text-base leading-relaxed",
+      "labels": "text-xs tracking-[0.2em] uppercase font-semibold",
+      "numbers": "font-mono tabular-nums tracking-tight"
+    }
+  },
+  "colors": {
+    "light": {
+      "background": "#F9F9F8",
+      "surface": "#FFFFFF",
+      "surface_alt": "#F3F3F2",
+      "text_primary": "#1A1A1A",
+      "text_secondary": "#52525B",
+      "primary": "#1B4332",
+      "primary_hover": "#081C15",
+      "accent": "#9C3D22",
+      "border": "#E5E7EB",
+      "status": {
+        "success": "#2E7D32",
+        "warning": "#ED6C02",
+        "error": "#D32F2F",
+        "info": "#0288D1"
+      }
+    },
+    "dark": {
+      "background": "#0F0F11",
+      "surface": "#18181B",
+      "surface_alt": "#27272A",
+      "text_primary": "#F9FAFB",
+      "text_secondary": "#A1A1AA",
+      "primary": "#2D6A4F",
+      "primary_hover": "#40916C",
+      "accent": "#E25822",
+      "border": "#27272A",
+      "status": {
+        "success": "#4CAF50",
+        "warning": "#FF9800",
+        "error": "#F44336",
+        "info": "#29B6F6"
+      }
+    }
+  },
+  "layout_and_spacing": {
+    "spacing_scale": "p-1, p-2, p-4, p-6, p-8, p-12, p-16, p-24, p-32",
+    "border_radius": "rounded-sm",
+    "landing_page_grid": "Mode A: Tetris Grid (grid-cols-1 md:grid-cols-8 lg:grid-cols-12, gap-8 to gap-12). Priorities asymmetry and negative space.",
+    "dashboard_grid": "Mode B: Control Room Grid (grid-cols-1 md:grid-cols-3 lg:grid-cols-4, gap-4 or gap-6). Dense, data correlation focused.",
+    "padding_rules": "Containers with borders MUST have p-6 or p-8 internal padding. Dashboards can use p-4 for tighter tables.",
+    "alignment": "Left-align forms, lists, tabular data. Optical alignment on icon buttons."
+  },
+  "surface_strategies": {
+    "landing_header": "Glassmorphism: Crystal variant. backdrop-blur-xl, bg-white/80 (light) or bg-black/70 (dark). 1px delicate bottom border (border-black/10 or border-white/10). shadow-sm.",
+    "dashboard_cards": "Grid Borders (Technical Look): Flat background. 1px subtle border (border-border). No default shadow. Hover state: slight lift (-translate-y-1) and shadow-md. Do not over-use cards, prefer exposed grid skeletons.",
+    "footers": "Solid background, massive padding (py-24), high contrast to body (if body is light, footer is dark).",
+    "hero_overlay": "Max overlay opacity: bg-black/50. If image isn't visible, it's too dark. Use gradient overlays for text contrast."
+  },
+  "components_and_interactions": {
+    "ui_library": "shadcn/ui",
+    "icons": "@phosphor-icons/react",
+    "animations": {
+      "hover": "transition-all duration-200 ease-in-out",
+      "entrance": "staggered fade-in-up for lists and grid items (framer-motion)",
+      "interaction": "slight scale down on active/press (scale-[0.98])"
+    },
+    "buttons": "Square edges or rounded-sm. Solid primary color. Never default to generic SaaS blue.",
+    "tables": "Dense, tabular-nums for financial data. Use Shadcn Table. No outer rounding.",
+    "forms": "Shadcn form components. Clear focus rings (focus:ring-2 focus:ring-primary focus:outline-none)."
+  },
+  "media": {
+    "images": [
+      {
+        "category": "landing_hero",
+        "url": "https://images.pexels.com/photos/27307399/pexels-photo-27307399.jpeg",
+        "description": "Modern apartment complex showcasing contemporary architecture and urban living"
+      },
+      {
+        "category": "services_construction",
+        "url": "https://images.pexels.com/photos/7931/pexels-photo-7931.jpg",
+        "description": "Close-up of unfinished multi-level concrete building with steel reinforcements"
+      },
+      {
+        "category": "services_investment",
+        "url": "https://images.unsplash.com/photo-1769697694222-016642c08125",
+        "description": "Modern office building with glass facade"
+      },
+      {
+        "category": "dashboard_background",
+        "url": "https://images.unsplash.com/photo-1650630718105-497674381f3c",
+        "description": "Subtle tall crane with blue sky, used with low opacity"
+      }
+    ],
+    "logos": []
+  },
+  "accessibility_and_testing": {
+    "contrast": "Minimum 4.5:1 for normal text, 3:1 for large text. Ensure text over images has dark gradient overlay or text-shadow.",
+    "testing": "All interactive and key informational elements MUST include data-testid attribute in kebab-case, role-based format (e.g., data-testid='login-submit-button', data-testid='dashboard-kpi-roi')"
+  },
+  "instructions_to_main_agent": [
+    "Use standard Tailwind CSS utility classes and Shadcn components as specified.",
+    "Implement light and dark mode toggle using standard next-themes or equivalent context.",
+    "Format all currency values in EUR (€) and dates in dd/mm/yyyy strictly (Portuguese localization).",
+    "Use '@phosphor-icons/react' for all UI iconography (install via: yarn add @phosphor-icons/react).",
+    "Ensure the dashboard uses a rigid, border-collapse grid style for a technical, data-dense look.",
+    "For the landing page, use asymmetric bento grids and crystal glassmorphism for the sticky header.",
+    "Do NOT use 'Inter' font. Use 'Cabinet Grotesk' for headings and 'IBM Plex Sans' for body text.",
+    "DO NOT use raw HTML elements for complex components. Use Shadcn's Select, Dialog, Calendar, Table, etc."
+  ]
+}
