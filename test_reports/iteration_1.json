@@ -1,0 +1,51 @@
+{
+  "summary": "Backend (33/33 pytest) and frontend smoke-tested end-to-end. Every request from the review is exercised: landing, contact form (public POST /api/public/leads), auth for 4 roles, dashboard KPIs+alerts+charts, all 11 modules load with seed data, RBAC (leitura hides mutation buttons), theme toggle and definicoes page. All flows functional. No critical bugs found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "CORS", "issue": "CORS is allow_origins=['*'] with allow_credentials=False. This is fine for Bearer-token auth the frontend uses, but is inconsistent with the auth_testing.md playbook which expects explicit origins + allow_credentials=True when cookies are used. Backend also reads cookie 'access_token' in get_current_user but frontend never sets it (login returns token in JSON only). Either drop cookie support or implement explicit-origin CORS with credentials and set-cookie on login."},
+      {"endpoint": "POST /api/auth/login", "issue": "No brute-force lockout (playbook expects lockout after 5 failed attempts)."},
+      {"endpoint": "POST /api/public/leads", "issue": "No rate limiting — public endpoint is open to spam/abuse (email field accepted without captcha/honeypot)."},
+      {"endpoint": "make_crud() generic POST/PUT", "issue": "Accepts raw dict payload and passes through model_cls(**payload) — extra unknown fields are silently dropped (pydantic default). OK for now but no strict field rejection."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "dashboard charts", "issues": ["Bar/axis labels on 'Gastos por mês' and 'Custo previsto vs real' overlap on 390px viewport — labels like '48010/36007/...' run together. Consider formatting to k (e.g. 48k) and rotating x-axis ticks on narrow screens."]},
+      {"screen": "obras list (all lists)", "issues": ["Filter pill row (Todos/Planeamento/Em curso/Pausada/Concluída/Vendida) is wider than viewport and requires horizontal scroll — not obvious to user. Add visual scroll indicator or wrap pills."]}
+    ],
+    "react_native_issues": [
+      {"component": "package versions", "issue": "Expo warns many packages are off expected versions (async-storage 3.0.2 vs 2.2.0, expo-document-picker 55.0.13 vs ~14.0.8, expo-image-picker 55.0.18 vs ~17.0.10, expo-linear-gradient 55.0.13 vs ~15.0.8, react-native-svg 15.15.4 vs 15.12.1). Not blocking in web preview but may cause native build issues."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_backend.py",
+    "/app/backend/tests/conftest.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Consider decision on auth transport: either remove cookie-based auth path from get_current_user or fully adopt httpOnly cookies (explicit CORS origins + credentials + set-cookie on login) per auth_testing.md playbook.",
+    "Add brute-force lockout (5 failures → temporary block) on /api/auth/login.",
+    "Add basic rate limiting or honeypot to /api/public/leads (currently accepts unlimited anonymous submissions).",
+    "Fix chart labels overlap on mobile viewport in Dashboard and Relatórios (use compact k/M formatting and rotate ticks).",
+    "Align Expo package versions with `npx expo install --check` to avoid future native build issues."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 806 lines — still manageable but near the 700-line threshold; consider splitting into auth.py / crud.py / dashboard.py modules.",
+    "require_roles() has confusing logic: 'admin always allowed' branch is unreachable when roles tuple contains 'admin'. Works correctly in practice but the control flow should be simplified.",
+    "make_crud() uses raw dict for POST/PUT instead of Pydantic model — loses 422 validation errors; client can send garbage and get 200.",
+    "Dashboard KPIs endpoint loads up to 5000 faturas/pagamentos/despesas in memory on every request — fine for now but won't scale."
+  ],
+  "updated_files": [
+    "/app/backend/tests/conftest.py (created)",
+    "/app/backend/tests/test_backend.py (created)"
+  ],
+  "success_rate": {"backend": "100% (33/33)", "frontend": "100% of smoke-tested flows (landing, contact submit, 4-role login, dashboard, 11 modules, RBAC, theme toggle)"},
+  "seed_data_creation": "Did not create new seed — reused existing seed data. Test data is prefixed TEST_ and cleaned up in CRUD tests (obras create→delete). One TEST_Playwright lead remains in DB from public lead submission test — safe to keep or manually delete.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "All backend endpoints + main frontend flows are green. The Expo app uses Bearer token auth stored client-side (no cookies). Hamburger/sidebar menu uses RN Pressable which does NOT render as a <button> in web — selectors 'button, [role=\"button\"]' return 0 elements. Navigate directly via /obras, /fornecedores, /fases, /orcamentos, /cotacoes, /faturas, /pagamentos, /custos, /leads, /relatorios, /definicoes. Form inputs are standard <input>/<textarea>. Use page.get_by_text('X', exact=True) for buttons. Credentials in /app/memory/test_credentials.md.",
+  "rca_of_issue": "N/A — no bugs to RCA. Minor hardening items listed in action_items."
+}
