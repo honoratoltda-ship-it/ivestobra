@@ -45,13 +45,13 @@ Aplicação móvel profissional (Expo/React Native) para **gestão integrada de 
 - **gestor / financeiro**: criar/editar/eliminar em todos os módulos
 - **leitura**: apenas visualização (botões de criar ocultos, API devolve 403)
 
-## Integrações / MOCKS
-- **Notificação por email para honoratoimv@gmail.com é MOCKED** (log apenas). Preparado para ativar Resend/SMTP — bastará fornecer a API key e chamar o serviço em `create_lead()`.
-- Upload de ficheiros: estrutura preparada nos modelos (anexo_base64), ainda sem UI de upload (pode ser adicionado com expo-document-picker).
+## Integrações / Estado atual
+- **Resend Email** — SDK instalado (`resend>=2.0.0`). Se `RESEND_API_KEY` em `/app/backend/.env` estiver vazio, a app funciona em **modo mock** (log apenas com prefixo `[EMAIL MOCK]`). Basta colocar a API key e reiniciar o backend para ativar envio real para `honoratoimv@gmail.com` com suporte a anexos (PDF/imagem automaticamente incluídos no email).
+- **Upload de anexos** — implementado em: formulário público de contacto, Orçamentos, Faturas. Guardado como base64 no MongoDB. **Validação server-side**: máx. 5MB (413 Payload Too Large se ultrapassar), tipos aceites PDF e imagens.
+- **Alertas in-app** — endpoint `GET /api/alertas` agrega faturas vencidas, derrapagens de orçamento (>10%), fases em atraso e leads novas. Ecrã dedicado `/(app)/alertas` com filtros por tipo e click-through para a entidade relacionada. Badges de contagem no menu lateral e indicador de alerta no header.
 
 ## Próximas melhorias sugeridas
-1. Ativar envio real de emails (Resend ou SMTP)
-2. UI de upload de anexos para orçamentos/faturas/leads (base64 via expo-document-picker/image-picker)
-3. Brute-force lockout no /api/auth/login + rate limiting em /api/public/leads
-4. Exportação PDF dos relatórios
-5. Notificações push (Expo Notifications) para alertas de faturas vencidas
+1. Fornecer Resend API key em `backend/.env` (`RESEND_API_KEY=re_...`) e verificar domínio em resend.com para ativar envio real
+2. Brute-force lockout no /api/auth/login + rate limiting e honeypot em /api/public/leads
+3. Exportação PDF dos relatórios + notificações push nativas (Expo Notifications) no telemóvel
+4. Preview de anexos dentro da app (mostrar imagem/PDF inline)

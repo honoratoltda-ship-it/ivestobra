@@ -16,7 +16,7 @@ from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, Respons
 from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
-from pydantic import BaseModel, Field, EmailStr
+from pydantic import BaseModel, Field, EmailStr, field_validator
 
 try:
     import resend as _resend_module
@@ -51,18 +51,38 @@ else:
     EMAIL_ENABLED = False
     logger.info("[EMAIL] Resend em modo MOCK (sem API key)")
 
-async def send_email_safe(to: str, subject: str, html: str) -> Dict[str, Any]:
+async def send_email_safe(to: str, subject: str, html: str, attachments: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     if not EMAIL_ENABLED or not _resend_module:
-        logger.info(f"[EMAIL MOCK] to={to} subject={subject!r}")
+        logger.info(f"[EMAIL MOCK] to={to} subject={subject!r} attachments={len(attachments or [])}")
         return {"status": "mock", "to": to}
     try:
-        params = {"from": SENDER_EMAIL, "to": [to], "subject": subject, "html": html}
+        params: Dict[str, Any] = {"from": SENDER_EMAIL, "to": [to], "subject": subject, "html": html}
+        if attachments:
+            params["attachments"] = attachments
         result = await asyncio.to_thread(_resend_module.Emails.send, params)
         logger.info(f"[EMAIL] Enviado id={result.get('id')} to={to}")
         return {"status": "sent", "id": result.get("id")}
     except Exception as e:
         logger.error(f"[EMAIL] Falha: {e}")
         return {"status": "error", "error": str(e)}
+
+# ---------- Attachment validation ----------
+MAX_ATTACHMENT_BYTES = 7 * 1024 * 1024  # ~5MB file => ~6.7MB base64
+
+def validate_attachment(b64: Optional[str], name: Optional[str]) -> None:
+    if not b64:
+        return
+    if len(b64) > MAX_ATTACHMENT_BYTES:
+        raise HTTPException(status_code=413, detail="Anexo demasiado grande (máx. 5MB)")
+    # Accept data URI or raw base64
+    if "," in b64[:100]:
+        header = b64.split(",", 1)[0].lower()
+        if not header.startswith("data:"):
+            raise HTTPException(status_code=400, detail="Formato de anexo inválido")
+        mime = header[5:].split(";", 1)[0]
+        allowed = ("application/pdf", "image/")
+        if not any(mime.startswith(a) for a in allowed):
+            raise HTTPException(status_code=400, detail="Tipo de ficheiro não permitido. Use PDF ou imagem.")
 
 # ---------- Helpers ----------
 def now_utc() -> datetime:
@@ -228,6 +248,13 @@ class Orcamento(BaseModel):
     itens: List[ItemOrcamento] = []
     created_at: Optional[str] = None
 
+    @field_validator("anexo_base64")
+    @classmethod
+    def _val_anexo(cls, v):
+        if v and len(v) > MAX_ATTACHMENT_BYTES:
+            raise ValueError("Anexo demasiado grande (máx. 5MB)")
+        return v
+
 class Cotacao(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     obra_id: str
@@ -254,6 +281,13 @@ class Fatura(BaseModel):
     anexo_nome: Optional[str] = None
     notas: str = ""
     created_at: Optional[str] = None
+
+    @field_validator("anexo_base64")
+    @classmethod
+    def _val_anexo_f(cls, v):
+        if v and len(v) > MAX_ATTACHMENT_BYTES:
+            raise ValueError("Anexo demasiado grande (máx. 5MB)")
+        return v
 
 class Pagamento(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -422,11 +456,11 @@ async def create_lead(payload: dict):
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Dados inválidos: {e}")
     doc = obj.model_dump()
+    validate_attachment(doc.get("anexo_base64"), doc.get("anexo_nome"))
     doc["created_at"] = now_utc().isoformat()
     await db.leads.insert_one(doc.copy())
     logger.info(f"[LEAD] Novo pedido de {doc['nome']} <{doc['email']}> tipo={doc['tipo_pedido']}")
 
-    # Send email notification (Resend or mock)
     tipo = doc.get("tipo_pedido", "contacto").capitalize()
     html = f"""
     <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px">
@@ -445,13 +479,17 @@ async def create_lead(payload: dict):
       <p style="color:#888;font-size:12px;margin-top:30px">Recebido em {doc.get('created_at','')[:19].replace('T',' ')}</p>
     </div>
     """
-    anexo = doc.get("anexo_base64")
-    anexo_nome = doc.get("anexo_nome") or "anexo"
-    # Best-effort email, never breaks the lead creation
+    # Prepare attachment for Resend if present
+    attachments = None
+    anexo_b64 = doc.get("anexo_base64")
+    if anexo_b64:
+        raw_b64 = anexo_b64.split(",", 1)[1] if "," in anexo_b64[:100] else anexo_b64
+        attachments = [{"filename": doc.get("anexo_nome") or "anexo", "content": raw_b64}]
     email_result = await send_email_safe(
         to=CONTACT_EMAIL,
         subject=f"[Gestão de Obra] Novo {tipo.lower()} de {doc.get('nome','')}",
         html=html,
+        attachments=attachments,
     )
     return {
         "ok": True, "id": doc["id"],
