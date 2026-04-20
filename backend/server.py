@@ -8,6 +8,7 @@ import os
 import uuid
 import bcrypt
 import jwt
+import asyncio
 import logging
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional, Any, Dict
@@ -16,6 +17,11 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field, EmailStr
+
+try:
+    import resend as _resend_module
+except ImportError:
+    _resend_module = None
 
 # ---------- Configuration ----------
 MONGO_URL = os.environ['MONGO_URL']
@@ -32,6 +38,31 @@ api = APIRouter(prefix="/api")
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("gestao")
+
+# ---------- Email (Resend) ----------
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "").strip()
+SENDER_EMAIL = os.environ.get("SENDER_EMAIL", "onboarding@resend.dev").strip()
+CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "honoratoimv@gmail.com").strip()
+if RESEND_API_KEY and _resend_module:
+    _resend_module.api_key = RESEND_API_KEY
+    EMAIL_ENABLED = True
+    logger.info("[EMAIL] Resend ativo")
+else:
+    EMAIL_ENABLED = False
+    logger.info("[EMAIL] Resend em modo MOCK (sem API key)")
+
+async def send_email_safe(to: str, subject: str, html: str) -> Dict[str, Any]:
+    if not EMAIL_ENABLED or not _resend_module:
+        logger.info(f"[EMAIL MOCK] to={to} subject={subject!r}")
+        return {"status": "mock", "to": to}
+    try:
+        params = {"from": SENDER_EMAIL, "to": [to], "subject": subject, "html": html}
+        result = await asyncio.to_thread(_resend_module.Emails.send, params)
+        logger.info(f"[EMAIL] Enviado id={result.get('id')} to={to}")
+        return {"status": "sent", "id": result.get("id")}
+    except Exception as e:
+        logger.error(f"[EMAIL] Falha: {e}")
+        return {"status": "error", "error": str(e)}
 
 # ---------- Helpers ----------
 def now_utc() -> datetime:
@@ -393,10 +424,40 @@ async def create_lead(payload: dict):
     doc = obj.model_dump()
     doc["created_at"] = now_utc().isoformat()
     await db.leads.insert_one(doc.copy())
-    # Log notification (real email sending would go via Resend/SMTP)
     logger.info(f"[LEAD] Novo pedido de {doc['nome']} <{doc['email']}> tipo={doc['tipo_pedido']}")
-    logger.info(f"[LEAD] Notificação -> honoratoimv@gmail.com")
-    return {"ok": True, "id": doc["id"], "mensagem": "Pedido recebido com sucesso. Entraremos em contacto brevemente."}
+
+    # Send email notification (Resend or mock)
+    tipo = doc.get("tipo_pedido", "contacto").capitalize()
+    html = f"""
+    <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px">
+      <h2 style="color:#1B4332;border-bottom:2px solid #1B4332;padding-bottom:10px">Novo pedido recebido</h2>
+      <table style="width:100%;border-collapse:collapse">
+        <tr><td style="padding:8px 0;color:#666"><b>Tipo</b></td><td style="padding:8px 0">{tipo}</td></tr>
+        <tr><td style="padding:8px 0;color:#666"><b>Nome</b></td><td style="padding:8px 0">{doc.get('nome','')}</td></tr>
+        <tr><td style="padding:8px 0;color:#666"><b>Empresa</b></td><td style="padding:8px 0">{doc.get('empresa','') or '—'}</td></tr>
+        <tr><td style="padding:8px 0;color:#666"><b>Email</b></td><td style="padding:8px 0"><a href="mailto:{doc.get('email','')}">{doc.get('email','')}</a></td></tr>
+        <tr><td style="padding:8px 0;color:#666"><b>Telefone</b></td><td style="padding:8px 0">{doc.get('telefone','') or '—'}</td></tr>
+        <tr><td style="padding:8px 0;color:#666"><b>Imóvel / obra</b></td><td style="padding:8px 0">{doc.get('imovel_obra','') or '—'}</td></tr>
+        <tr><td style="padding:8px 0;color:#666"><b>Orçamento est.</b></td><td style="padding:8px 0">{doc.get('orcamento_estimado') or '—'}</td></tr>
+      </table>
+      <h3 style="color:#1B4332;margin-top:20px">Mensagem</h3>
+      <p style="background:#F5F5F1;padding:14px;border-left:3px solid #1B4332;white-space:pre-wrap">{doc.get('mensagem','')}</p>
+      <p style="color:#888;font-size:12px;margin-top:30px">Recebido em {doc.get('created_at','')[:19].replace('T',' ')}</p>
+    </div>
+    """
+    anexo = doc.get("anexo_base64")
+    anexo_nome = doc.get("anexo_nome") or "anexo"
+    # Best-effort email, never breaks the lead creation
+    email_result = await send_email_safe(
+        to=CONTACT_EMAIL,
+        subject=f"[Gestão de Obra] Novo {tipo.lower()} de {doc.get('nome','')}",
+        html=html,
+    )
+    return {
+        "ok": True, "id": doc["id"],
+        "mensagem": "Pedido recebido com sucesso. Entraremos em contacto brevemente.",
+        "email_status": email_result.get("status"),
+    }
 
 @api.get("/leads")
 async def list_leads(user = Depends(get_current_user)):
@@ -494,6 +555,55 @@ async def dashboard_kpis(user = Depends(get_current_user)):
         "por_obra": por_obra,
         "leads_novas": leads_novas,
     }
+
+# ---------- Alertas ----------
+@api.get("/alertas")
+async def list_alertas(user = Depends(get_current_user)):
+    faturas = await db.faturas.find().to_list(5000)
+    fases = await db.fases.find().to_list(5000)
+    leads_novas = await db.leads.find({"estado": "novo"}).sort("created_at", -1).to_list(200)
+    obras = await db.obras.find().to_list(1000)
+    obra_map = {o["id"]: o.get("nome", "") for o in obras}
+
+    hoje = now_utc().date().isoformat()
+    out = []
+    for f in faturas:
+        if f.get("estado") != "pago" and f.get("data_vencimento") and f.get("data_vencimento") < hoje:
+            out.append({
+                "tipo": "fatura_vencida", "titulo": f"Fatura {f.get('numero')} vencida",
+                "mensagem": f"Obra: {obra_map.get(f.get('obra_id'),'—')} · Vencida em {f.get('data_vencimento')}",
+                "severidade": "error", "entity": "fatura", "entity_id": f.get("id"),
+                "created_at": f.get("created_at"),
+            })
+    for fase in fases:
+        prev = float(fase.get("orcamento_previsto", 0) or 0)
+        real = float(fase.get("custo_real", 0) or 0)
+        if prev > 0 and real > prev * 1.1:
+            out.append({
+                "tipo": "derrapagem",
+                "titulo": f"Fase {fase.get('nome')} ultrapassou orçamento",
+                "mensagem": f"Obra: {obra_map.get(fase.get('obra_id'),'—')} · Previsto: {prev:.2f}€ · Real: {real:.2f}€",
+                "severidade": "warning", "entity": "fase", "entity_id": fase.get("id"),
+                "created_at": fase.get("created_at"),
+            })
+        if fase.get("data_fim_prevista") and fase.get("data_fim_prevista") < hoje and fase.get("estado") != "concluida":
+            out.append({
+                "tipo": "atraso", "titulo": f"Fase {fase.get('nome')} em atraso",
+                "mensagem": f"Obra: {obra_map.get(fase.get('obra_id'),'—')} · Fim previsto {fase.get('data_fim_prevista')}",
+                "severidade": "warning", "entity": "fase", "entity_id": fase.get("id"),
+                "created_at": fase.get("created_at"),
+            })
+    for ld in leads_novas:
+        out.append({
+            "tipo": "lead_nova", "titulo": f"Nova lead: {ld.get('nome')}",
+            "mensagem": f"{ld.get('tipo_pedido','contacto').capitalize()} · {ld.get('email')}",
+            "severidade": "info", "entity": "lead", "entity_id": ld.get("id"),
+            "created_at": ld.get("created_at"),
+        })
+    # sort by severity then date desc
+    sev_order = {"error": 0, "warning": 1, "info": 2}
+    out.sort(key=lambda a: (sev_order.get(a.get("severidade"), 3), a.get("created_at") or ""), reverse=False)
+    return out
 
 # ---------- Contact info público ----------
 @api.get("/public/contact")

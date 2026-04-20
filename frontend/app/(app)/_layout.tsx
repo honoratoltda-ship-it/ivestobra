@@ -1,16 +1,18 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { View, TouchableOpacity, Modal, Pressable, ScrollView, StyleSheet } from "react-native";
-import { Stack, useRouter, usePathname, Slot } from "expo-router";
+import { Stack, useRouter, usePathname, Slot, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../src/theme/ThemeProvider";
 import { useAuth, isWriter } from "../../src/auth/AuthProvider";
 import { TText, Screen } from "../../src/components/ui";
 import { ROLE_LABELS } from "../../src/utils/format";
+import { apiGet } from "../../src/api/client";
 
-type MenuItem = { label: string; icon: any; path: string; roles?: string[] };
+type MenuItem = { label: string; icon: any; path: string; roles?: string[]; badgeKey?: string };
 const MENU: MenuItem[] = [
   { label: "Dashboard", icon: "grid-outline", path: "/(app)/dashboard" },
+  { label: "Alertas", icon: "notifications-outline", path: "/(app)/alertas", badgeKey: "alertas" },
   { label: "Obras", icon: "business-outline", path: "/(app)/obras" },
   { label: "Fases da obra", icon: "git-branch-outline", path: "/(app)/fases" },
   { label: "Fornecedores", icon: "people-outline", path: "/(app)/fornecedores" },
@@ -20,7 +22,7 @@ const MENU: MenuItem[] = [
   { label: "Pagamentos", icon: "card-outline", path: "/(app)/pagamentos" },
   { label: "Custos", icon: "calculator-outline", path: "/(app)/custos" },
   { label: "Relatórios", icon: "bar-chart-outline", path: "/(app)/relatorios" },
-  { label: "Leads / Propostas", icon: "mail-unread-outline", path: "/(app)/leads" },
+  { label: "Leads / Propostas", icon: "mail-unread-outline", path: "/(app)/leads", badgeKey: "leads" },
   { label: "Definições", icon: "settings-outline", path: "/(app)/definicoes" },
 ];
 
@@ -30,6 +32,27 @@ export default function AppLayout() {
   const router = useRouter();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [badges, setBadges] = useState<{ alertas: number; leads: number }>({ alertas: 0, leads: 0 });
+
+  const loadBadges = useCallback(async () => {
+    if (!user) return;
+    try {
+      const [alertas, leads] = await Promise.all([
+        apiGet<any[]>("/alertas").catch(() => []),
+        apiGet<any[]>("/leads").catch(() => []),
+      ]);
+      setBadges({
+        alertas: alertas.length,
+        leads: leads.filter((l: any) => l.estado === "novo").length,
+      });
+    } catch {}
+  }, [user]);
+
+  useFocusEffect(useCallback(() => {
+    loadBadges();
+    const int = setInterval(loadBadges, 60000);
+    return () => clearInterval(int);
+  }, [loadBadges]));
 
   if (loading) {
     return <Screen><View style={{ flex: 1 }} /></Screen>;
@@ -47,7 +70,12 @@ export default function AppLayout() {
         {/* Top header */}
         <View style={[styles.header, { borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
           <TouchableOpacity onPress={() => setMenuOpen(true)} testID="btn-menu" style={{ padding: 8 }}>
-            <Ionicons name="menu" size={24} color={colors.textPrimary} />
+            <View>
+              <Ionicons name="menu" size={24} color={colors.textPrimary} />
+              {(badges.alertas + badges.leads) > 0 && (
+                <View style={{ position: "absolute", top: -2, right: -2, width: 10, height: 10, borderRadius: 5, backgroundColor: colors.error, borderWidth: 1.5, borderColor: colors.surface }} />
+              )}
+            </View>
           </TouchableOpacity>
           <TText variant="h4" style={{ flex: 1, marginLeft: 8 }}>{current.label}</TText>
           <TouchableOpacity onPress={toggle} style={{ padding: 8 }} testID="btn-theme">
@@ -83,6 +111,7 @@ export default function AppLayout() {
                 <ScrollView>
                   {MENU.map((item) => {
                     const active = pathname?.startsWith(item.path);
+                    const badgeCount = item.badgeKey ? (badges as any)[item.badgeKey] || 0 : 0;
                     return (
                       <TouchableOpacity
                         key={item.path}
@@ -98,9 +127,14 @@ export default function AppLayout() {
                         }}
                       >
                         <Ionicons name={item.icon} size={20} color={active ? colors.primary : colors.textSecondary} />
-                        <TText variant="body" color={active ? colors.primary : colors.textPrimary} style={{ fontWeight: active ? "600" : "400" }}>
+                        <TText variant="body" color={active ? colors.primary : colors.textPrimary} style={{ fontWeight: active ? "600" : "400", flex: 1 }}>
                           {item.label}
                         </TText>
+                        {badgeCount > 0 && (
+                          <View style={{ backgroundColor: item.badgeKey === "alertas" ? colors.error : colors.accent, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 10, minWidth: 20, alignItems: "center" }}>
+                            <TText variant="tiny" color="#FFF" style={{ fontWeight: "700" }}>{badgeCount}</TText>
+                          </View>
+                        )}
                       </TouchableOpacity>
                     );
                   })}

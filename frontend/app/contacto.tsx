@@ -5,7 +5,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../src/theme/ThemeProvider";
 import { TText, Button, Input, Select, Card, Screen } from "../src/components/ui";
-import { apiPost } from "../src/api/client";
+import { apiGet, apiPost } from "../src/api/client";
+import { FilePicker } from "../src/components/FilePicker";
 
 const CONTACT_EMAIL = "honoratoimv@gmail.com";
 const CONTACT_PHONE = "+351918139370";
@@ -24,6 +25,7 @@ export default function Contacto() {
     mensagem: "",
     orcamento_estimado: "",
   });
+  const [anexo, setAnexo] = useState<{ b64: string | null; nome: string | null }>({ b64: null, nome: null });
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string>("");
@@ -44,6 +46,10 @@ export default function Contacto() {
         imovel_obra: form.imovel_obra, mensagem: form.mensagem,
       };
       if (form.orcamento_estimado) payload.orcamento_estimado = parseFloat(form.orcamento_estimado);
+      if (anexo.b64) {
+        payload.anexo_base64 = anexo.b64;
+        payload.anexo_nome = anexo.nome;
+      }
       await apiPost("/public/leads", payload);
       setSuccess(true);
     } catch (e: any) {
@@ -116,6 +122,13 @@ export default function Contacto() {
             <Input label="Imóvel / obra" value={form.imovel_obra} onChangeText={(v) => upd("imovel_obra", v)} placeholder="Ex: Apartamento T2 Campo de Ourique" testID="input-imovel" />
             <Input label="Orçamento estimado (€)" value={form.orcamento_estimado} onChangeText={(v) => upd("orcamento_estimado", v)} keyboardType="decimal-pad" testID="input-orcamento" />
             <Input label="Mensagem *" value={form.mensagem} onChangeText={(v) => upd("mensagem", v)} multiline numberOfLines={5} testID="input-mensagem" />
+            <FilePicker
+              label="Anexo (opcional)"
+              value={anexo.b64}
+              fileName={anexo.nome}
+              onChange={(b64, nome) => setAnexo({ b64, nome })}
+              testID="contacto-anexo"
+            />
 
             {error ? <TText variant="small" color={colors.error} style={{ marginBottom: 12 }}>{error}</TText> : null}
 

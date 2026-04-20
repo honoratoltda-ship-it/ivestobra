@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../src/theme/ThemeProvider";
 import { TText, Button, Input, Select, Sheet, ConfirmDialog, Card } from "../../src/components/ui";
 import { ListScreen, EstadoBadge } from "../../src/components/ListScreen";
+import { FilePicker } from "../../src/components/FilePicker";
 import { apiGet, apiPost, apiPut, apiDel } from "../../src/api/client";
 import { eur } from "../../src/utils/format";
 
@@ -152,6 +153,13 @@ export default function OrcamentosScreen() {
         </View>
 
         <Input label="Notas" value={form.notas || ""} onChangeText={(v) => setForm({ ...form, notas: v })} multiline numberOfLines={3} />
+        <FilePicker
+          label="Anexo do orçamento"
+          value={form.anexo_base64}
+          fileName={form.anexo_nome}
+          onChange={(b64, nome) => setForm({ ...form, anexo_base64: b64, anexo_nome: nome })}
+          testID="orcamento-anexo"
+        />
         <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
           {detail?.id && <Button title="Eliminar" variant="danger" onPress={() => setConfirmDel(true)} />}
           <View style={{ flex: 1 }} />

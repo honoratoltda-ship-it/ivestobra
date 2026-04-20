@@ -1,0 +1,49 @@
+{
+  "summary": "Iteration 2 features (Alertas, base64 attachments, Resend mock, menu badges) fully validated. 42/42 pytest passing (33 regression + 9 new). Frontend smoke-tested end-to-end: admin login → menu shows badges (Alertas=21, Leads=5) and red-dot indicator → Alertas screen renders all items with 5 working filters and severity badges → tap on a fatura alert navigates to /faturas correctly. FilePicker confirmed rendered on /contacto (public) and wired into Faturas/Orçamentos modals. No regressions detected.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/alertas", "issue": "No pagination — returns up to 5000 faturas + 5000 fases + 200 leads in-memory per request. OK at current scale but should be paginated or cached if data grows."},
+      {"endpoint": "POST /api/public/leads", "issue": "Still no rate limiting / captcha / honeypot — public endpoint that now also accepts up to ~7MB payloads (5MB base64-encoded). Vulnerable to spam + storage abuse."},
+      {"endpoint": "Attachment validation", "issue": "Backend does not validate anexo_base64 content / size / MIME. A client could POST arbitrary base64 strings (e.g. non-PDF, >5MB) bypassing the frontend 5MB check. Consider server-side size + prefix whitelist (data:image/*|application/pdf)."},
+      {"endpoint": "POST /api/public/leads (email)", "issue": "Attachment is NOT forwarded to Resend — send_email_safe receives only `html`, anexo_base64 is ignored in the email body. Feature spec implies the attachment would be attached to the outgoing email. Only cosmetic in mock mode but will miss attachments when Resend goes live."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Alertas list", "issues": ["Very long alert titles truncate mid-word (e.g. 'Fatura FAT2025/003 ve...'); consider giving more horizontal room or allowing 2 lines on numberOfLines."]},
+      {"screen": "Alertas filter pills", "issues": ["Filter row is horizontal-scrollable but has no visual hint that more pills exist off-screen; 'Atrasos' and 'Leads novas' hidden on 390px."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_backend.py",
+    "/app/backend/tests/test_new_features.py",
+    "/app/backend/tests/conftest.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Backend attachment validation: enforce max size (~7MB base64) and MIME prefix whitelist on anexo_base64 in Lead/Orcamento/Fatura payloads.",
+    "Forward anexo_base64 to Resend as an actual attachment in send_email_safe (currently only html body is sent).",
+    "Add rate limiting / honeypot to POST /api/public/leads (still pending from iteration 1).",
+    "Alertas UX polish: allow 2 lines on alert titles and add a subtle 'scroll right' affordance to the filter pill row.",
+    "Alertas list on 21+ items should paginate or virtualise — long lists currently render all cards in a single ScrollView."
+  ],
+  "critical_code_review_comments": [
+    "_layout.tsx loads /alertas + /leads every 60s via setInterval per focus — OK but tab-invisible polling still runs; consider pausing when app is in background.",
+    "alertas.tsx uses TIPO_ICONS map and sevBg hex constants inline — duplicated across screens. Move to a shared constants file.",
+    "FilePicker accepts any asset with prefix image/* or pdf but does not re-verify MIME from the base64 header — a renamed file can bypass client check. Combined with the missing server check, attackers can upload anything."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_new_features.py (created)",
+    "/app/test_reports/pytest/pytest_results.xml (overwritten by pytest)"
+  ],
+  "success_rate": {"backend": "100% (42/42)", "frontend": "100% of smoke-tested flows (login, menu badges, red-dot, Alertas screen, filters, alert → module navigation, contacto FilePicker, faturas/orçamentos FilePicker wiring)"},
+  "seed_data_creation": "No new seed. TEST_ prefixed leads (TEST_EmailMock, TEST_Anexo Lead) persist in DB after pytest — will contribute to +2 'novo' lead count on next run (badge may show 7 instead of 5). Manually deletable via admin.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Iteration 2 is green. Login via admin chip on /login then click 'Entrar' (avoid manual fill — testIDs input-email/input-password exist but the chip flow is faster). After login, badges live on [data-testid=menu-alertas] (21 alerts, error color) and [data-testid=menu-leads] (5 novas, accent color). Red dot on hamburger btn-menu when (alertas+leads)>0. Alertas filters use [data-testid=alertas-filter-{todos|fatura_vencida|derrapagem|atraso|lead_nova}], cards [data-testid=alerta-{i}]. FilePicker testIDs: contacto-anexo, fatura-anexo, orcamento-anexo with -replace / -remove sub-testIDs when a file is loaded. Resend mock confirmed via email_status='mock' in POST /api/public/leads response.",
+  "rca_of_issue": "N/A — no bugs to RCA. Only hardening items listed."
+}
